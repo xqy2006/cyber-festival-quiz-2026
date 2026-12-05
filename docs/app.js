@@ -1,5 +1,5 @@
 import { QUESTIONS } from './questions.js';
-import { QUIZ_SIZE, LETTERS, newSession, answeredCount, grade, restoreSession } from './quiz-core.js';
+import { QUIZ_SIZE, LETTERS, newSession, grade, restoreSession } from './quiz-core.js';
 
 const STORAGE_KEY = 'cyber-festival-2026-attempt-v1';
 const main = document.querySelector('#main');
@@ -20,7 +20,7 @@ function notify(message) {
 function save() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(session)); }
   catch {
-    if (!storageWarned) { notify('当前浏览器无法保存进度，请保持页面打开直到交卷。'); storageWarned = true; }
+    if (!storageWarned) { notify('进度无法保存'); storageWarned = true; }
   }
 }
 
@@ -50,28 +50,16 @@ function renderQuiz(error = '') {
   const selected = session.answers[question.id];
   document.title = `第 ${session.current + 1} / 10 题 · 网安知识挑战`;
   main.innerHTML = `<section class="quiz-wrap" aria-label="答题区">
-    <div class="quiz-top"><button class="back-button" id="back-home">← 首页</button><p class="answered-label">已完成 <strong id="answered">${answeredCount(session)}</strong> / 10</p></div>
-    <div class="progress-track" role="progressbar" aria-label="答题进度" aria-valuemin="0" aria-valuemax="10" aria-valuenow="${answeredCount(session)}"><div class="progress-fill" style="width:${answeredCount(session) * 10}%"></div></div>
     ${error ? `<p class="error-message" role="alert">${escape(error)}</p>` : ''}
-    <article class="question-card"><div class="question-meta"><span class="question-index"><strong>${String(session.current + 1).padStart(2, '0')}</strong> / 10</span><span class="question-category">${escape(question.category)}</span></div>
+    <article class="question-card"><p class="question-index">${session.current + 1} / ${QUIZ_SIZE}</p>
       <h1 class="question-text" id="question-title" tabindex="-1">${escape(question.content)}</h1>
-      <fieldset class="choices"><legend class="sr-only">请选择一个答案，每题 1 分</legend>${LETTERS.map(letter => `<label class="option"><input type="radio" name="answer" value="${letter}" ${selected === letter ? 'checked' : ''}><span class="option-face"><span class="option-letter" aria-hidden="true">${letter}</span><span class="option-copy"><span class="sr-only">${letter}：</span>${escape(question.options[letter])}</span></span></label>`).join('')}</fieldset>
-      <p class="question-note">单选题 · 每题 1 分 · 交卷前可以修改答案</p>
+      <fieldset class="choices"><legend class="sr-only">选择答案</legend>${LETTERS.map(letter => `<label class="option"><input type="radio" name="answer" value="${letter}" ${selected === letter ? 'checked' : ''}><span class="option-face"><span class="option-letter" aria-hidden="true">${letter}</span><span class="option-copy"><span class="sr-only">${letter}：</span>${escape(question.options[letter])}</span></span></label>`).join('')}</fieldset>
     </article>
-    <nav class="quiz-nav" aria-label="题目翻页"><button id="previous" class="button secondary" ${session.current === 0 ? 'disabled' : ''}>← 上一题</button><button id="next" class="button primary">${session.current === QUIZ_SIZE - 1 ? '提交答卷' : '下一题 →'}</button></nav>
-    <details class="question-map"><summary>答题卡 · 点击题号快速跳转</summary><div class="map-buttons">${session.ids.map((id, index) => `<button class="map-button ${session.answers[id] ? 'done' : ''} ${index === session.current ? 'current' : ''}" data-index="${index}" aria-label="第${index + 1}题，${session.answers[id] ? '已答' : '未答'}" ${index === session.current ? 'aria-current="step"' : ''}>${index + 1}</button>`).join('')}</div><p class="map-help">浅绿色表示已作答，深色边框表示当前题目。</p></details>
+    <nav class="quiz-nav" aria-label="题目翻页"><button id="previous" class="button secondary" ${session.current === 0 ? 'disabled' : ''}>上一题</button><button id="next" class="button primary">${session.current === QUIZ_SIZE - 1 ? '提交答卷' : '下一题'}</button></nav>
   </section>`;
-  document.querySelector('#back-home').addEventListener('click', () => { renderHome(); topFocus('#start'); });
   main.querySelectorAll('input[name="answer"]').forEach(input => input.addEventListener('change', () => {
     session.answers[question.id] = input.value;
     save();
-    const done = answeredCount(session);
-    document.querySelector('#answered').textContent = done;
-    main.querySelector('[role="progressbar"]').setAttribute('aria-valuenow', done);
-    main.querySelector('.progress-fill').style.width = `${done * 10}%`;
-    const current = main.querySelector('.map-button.current');
-    current.classList.add('done');
-    current.setAttribute('aria-label', `第${session.current + 1}题，已答`);
     main.querySelector('.error-message')?.remove();
   }));
   document.querySelector('#previous').addEventListener('click', () => goTo(session.current - 1));
@@ -79,7 +67,6 @@ function renderQuiz(error = '') {
     if (session.current < QUIZ_SIZE - 1) goTo(session.current + 1);
     else submit();
   });
-  main.querySelectorAll('[data-index]').forEach(button => button.addEventListener('click', () => goTo(Number(button.dataset.index))));
 }
 
 function goTo(index) {
@@ -95,7 +82,7 @@ function submit() {
   if (missing.length) {
     session.current = session.ids.indexOf(missing[0]);
     save();
-    renderQuiz(`还有 ${missing.length} 题未作答，已为你定位到第一道未答题。`);
+    renderQuiz(`还有 ${missing.length} 题未答`);
     topFocus('#question-title');
     return;
   }
@@ -105,32 +92,14 @@ function submit() {
   topFocus();
 }
 
-function durationLabel(milliseconds) {
-  const seconds = Math.max(1, Math.floor(milliseconds / 1000));
-  if (seconds < 60) return `${seconds}秒`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}分${seconds % 60}秒`;
-  return `${Math.floor(seconds / 3600)}时${Math.floor(seconds / 60) % 60}分`;
-}
-
 function renderResult() {
-  const rows = grade(session, QUESTIONS);
-  const score = rows.filter(row => row.correct).length;
-  const title = score === 10 ? '满分！安全感拉满。' : score >= 8 ? '很棒，防护意识在线！' : score >= 6 ? '不错，继续积累安全感。' : '每次学习，都更安全一点。';
+  const score = grade(session, QUESTIONS).filter(row => row.correct).length;
   document.title = `${score} / 10 分 · 网安知识挑战成绩`;
   main.innerHTML = `<section class="result-wrap" aria-label="答题成绩">
-    <article class="result-card"><div class="result-main"><p class="result-kicker">2026 文化节 / 网安知识挑战</p><h1 tabindex="-1">${title}</h1><div class="score-circle"><p class="score-value">${score}<small>/ 10</small></p><span class="score-label">本轮成绩</span></div><p class="result-description">10 道随机题，已全部完成。<br>请向现场工作人员出示本页成绩。</p><p class="result-time">完成时间：${escape(new Date(session.finishedAt).toLocaleString('zh-CN', { hour12: false }))}</p></div>
-    <div class="result-stats"><div><strong>${score}</strong><span>答对题数</span></div><div><strong>${QUIZ_SIZE - score}</strong><span>答错题数</span></div><div><strong>${durationLabel(session.finishedAt - session.startedAt)}</strong><span>本轮用时</span></div></div></article>
-    <div class="result-actions"><button id="review-button" class="button primary">查看正确答案 ↓</button><button id="retry" class="button secondary">再挑战一次 ↗</button></div><p class="result-tip">可以截图保存成绩。再次挑战会重新抽取 10 道题。</p>
-    <section class="review" id="review" aria-labelledby="review-title"><div class="review-heading"><h2 id="review-title" tabindex="-1">回顾这一轮</h2><p>点击题目，展开选项与答案</p></div>
-    ${rows.map(({ question, selected, correct }, index) => `<details class="review-item" ${correct ? '' : 'open'}><summary><span class="review-status ${correct ? '' : 'wrong'}">${correct ? '答对' : '答错'}</span><span>${index + 1}. ${escape(question.content)}</span></summary><div class="review-body"><p class="review-answer">你的答案：${selected}　·　正确答案：${question.answer}</p><ul class="review-options">${LETTERS.map(letter => `<li class="${letter === question.answer ? 'correct' : letter === selected ? 'incorrect' : ''}">${letter}. ${escape(question.options[letter])}${letter === question.answer ? '<span class="answer-tag">✓ 正确答案</span>' : letter === selected ? '<span class="answer-tag wrong">你的选择</span>' : ''}</li>`).join('')}</ul></div></details>`).join('')}
-    </section><div class="result-actions"><button id="result-home" class="button secondary">返回首页</button></div>
+    <h1 class="score-value" tabindex="-1">${score}<small> / ${QUIZ_SIZE} 分</small></h1>
+    <button id="retry" class="button primary">重新答题</button>
   </section>`;
-  document.querySelector('#review-button').addEventListener('click', () => {
-    document.querySelector('#review').scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
-    document.querySelector('#review-title').focus({ preventScroll: true });
-  });
   document.querySelector('#retry').addEventListener('click', start);
-  document.querySelector('#result-home').addEventListener('click', () => { renderHome(); topFocus('#start'); });
 }
 
 try {
@@ -138,6 +107,6 @@ try {
   try { session = restoreSession(localStorage.getItem(STORAGE_KEY), QUESTIONS); } catch { /* Private browsing may restrict storage. */ }
   renderHome();
 } catch (error) {
-  main.innerHTML = '<section class="fatal"><h1>题库暂时没有准备好</h1><p>请刷新页面后重试。</p><a class="button primary" href="./">重新加载</a></section>';
+  main.innerHTML = '<section class="fatal"><h1>题库加载失败</h1><a class="button primary" href="./">重新加载</a></section>';
   console.error(error);
 }
