@@ -38,33 +38,10 @@ function start() {
 
 function renderHome() {
   document.title = '网安知识挑战 · 2026文化节';
-  main.innerHTML = `
-    <section class="hero" aria-labelledby="welcome-title">
-      <div class="hero-copy">
-        <p class="eyebrow">2026 CULTURE FESTIVAL</p>
-        <h1 id="welcome-title" tabindex="-1">你的网安知识，<br>能拿<em>几分？</em></h1>
-        <p class="hero-description">从一条陌生短信，到一次公共 Wi-Fi 连接。<br>用 10 道小题，测测你的日常安全感。</p>
-        <div class="pill-row"><span class="pill">随机抽题</span><span class="pill">单选作答</span><span class="pill">提交即见成绩</span></div>
-        <div class="home-actions"><button class="button primary" id="start">${session ? session.finishedAt ? '查看本次成绩' : '继续我的挑战' : '开始挑战'}<span class="arrow" aria-hidden="true">↗</span></button>
-        ${session ? '<button class="quiet" id="fresh">重新抽取 10 题</button>' : ''}</div>
-        <p class="privacy">无需登录 · 不收集姓名和手机号<br>答题记录仅保存在当前设备</p>
-        ${session && !session.finishedAt ? `<p class="resume-note">上次已完成 ${answeredCount(session)} / 10 题，可以接着答。</p>` : ''}
-      </div>
-      <div class="hero-art" aria-hidden="true">
-        <span class="art-tag">安全感，自己答出来。</span>
-        <svg class="shield-art" viewBox="0 0 200 230" fill="none"><path d="M100 17 173 45v62c0 48-35 82-73 104-38-22-73-56-73-104V45Z" fill="#173e3d"/><path d="m100 34 58 23v51c0 38-27 65-58 85-31-20-58-47-58-85V57Z" stroke="#c5f0d8" stroke-width="1.5"/><path d="m70 108 22 22 43-50" stroke="#c5f0d8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><path d="m159 162 18 6-16 10-1 18-13-12-18 5 7-17-10-16 19 2 12-14Z" fill="#ee724e" stroke="#173e3d" stroke-width="2"/></svg>
-        <span class="art-label">A LITTLE KNOWLEDGE.<br>A SAFER EVERYDAY.</span><span class="art-star">✳</span>
-      </div>
-    </section>
-    <section class="overview" aria-label="挑战规则"><div><strong>100<small>道题库</small></strong><p>覆盖校园网安常识</p></div><div><strong>10<small>道随机题</small></strong><p>每次开启，全新抽取</p></div><div><strong>10<small>分满分</small></strong><p>答对一题，获得 1 分</p></div></section>
-    <section class="topics" aria-label="题目范围"><p>这次会遇到什么</p><div class="topic-list">${[...new Set(QUESTIONS.map(q => q.category))].map(topic => `<span>${escape(topic)}</span>`).join('')}</div></section>`;
+  main.innerHTML = '<section class="start-screen" aria-label="开始答题"><button class="button primary" id="start">开始答题</button></section>';
   document.querySelector('#start').addEventListener('click', () => {
-    if (!session) start();
-    else if (session.finishedAt) { renderResult(); topFocus(); }
-    else { renderQuiz(); topFocus('#question-title'); }
-  });
-  document.querySelector('#fresh')?.addEventListener('click', () => {
-    if (session.finishedAt || window.confirm('重新抽题会清除本轮答题进度，确定开始新一轮吗？')) start();
+    if (session && !session.finishedAt) { renderQuiz(); topFocus('#question-title'); }
+    else start();
   });
 }
 
@@ -84,7 +61,7 @@ function renderQuiz(error = '') {
     <nav class="quiz-nav" aria-label="题目翻页"><button id="previous" class="button secondary" ${session.current === 0 ? 'disabled' : ''}>← 上一题</button><button id="next" class="button primary">${session.current === QUIZ_SIZE - 1 ? '提交答卷' : '下一题 →'}</button></nav>
     <details class="question-map"><summary>答题卡 · 点击题号快速跳转</summary><div class="map-buttons">${session.ids.map((id, index) => `<button class="map-button ${session.answers[id] ? 'done' : ''} ${index === session.current ? 'current' : ''}" data-index="${index}" aria-label="第${index + 1}题，${session.answers[id] ? '已答' : '未答'}" ${index === session.current ? 'aria-current="step"' : ''}>${index + 1}</button>`).join('')}</div><p class="map-help">浅绿色表示已作答，深色边框表示当前题目。</p></details>
   </section>`;
-  document.querySelector('#back-home').addEventListener('click', () => { renderHome(); topFocus(); });
+  document.querySelector('#back-home').addEventListener('click', () => { renderHome(); topFocus('#start'); });
   main.querySelectorAll('input[name="answer"]').forEach(input => input.addEventListener('change', () => {
     session.answers[question.id] = input.value;
     save();
@@ -153,15 +130,13 @@ function renderResult() {
     document.querySelector('#review-title').focus({ preventScroll: true });
   });
   document.querySelector('#retry').addEventListener('click', start);
-  document.querySelector('#result-home').addEventListener('click', () => { renderHome(); topFocus(); });
+  document.querySelector('#result-home').addEventListener('click', () => { renderHome(); topFocus('#start'); });
 }
 
 try {
   if (QUESTIONS.length !== 100 || lookup.size !== 100) throw new Error('Question bank is incomplete');
   try { session = restoreSession(localStorage.getItem(STORAGE_KEY), QUESTIONS); } catch { /* Private browsing may restrict storage. */ }
-  if (session?.finishedAt) renderResult();
-  else if (session) renderQuiz();
-  else renderHome();
+  renderHome();
 } catch (error) {
   main.innerHTML = '<section class="fatal"><h1>题库暂时没有准备好</h1><p>请刷新页面后重试。</p><a class="button primary" href="./">重新加载</a></section>';
   console.error(error);
